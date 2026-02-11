@@ -204,16 +204,36 @@ HTML_TEMPLATE = """<!doctype html>
       letter-spacing: 0.3px;
     }
     .stats-label { font-weight: 600; }
+    .screen-nav {
+      margin-top: 12px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .screen-nav button {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(255,255,255,0.2);
+    }
+    .screen-nav button.active-screen {
+      background: rgba(30,200,200,0.25);
+      border-color: rgba(30,200,200,0.55);
+    }
+    .hidden-screen { display: none !important; }
+    .layout.single-screen { grid-template-columns: 1fr !important; }
   </style>
 </head>
 <body>
   <header>
     <h1>DriveAgar Fiducial · Control + Cámara filtrada</h1>
-    <div class="sub">Panel con control de ruedas y visor en vivo del fiducial seleccionado.</div>
+    <div class="sub">Panel con dos pantallas: control de ruedas y vista dedicada de fiduciales.</div>
+    <div class="screen-nav">
+      <button id="controlScreenBtn" class="active-screen" type="button">Pantalla control</button>
+      <button id="fiducialScreenBtn" type="button">Pantalla fiduciales</button>
+    </div>
   </header>
   <main>
-    <div class="layout">
-      <div class="column">
+    <div class="layout single-screen" id="mainLayout">
+      <div class="column" id="motorColumn">
         <section class="panel">
           <h2>Conexión WebSocket (motores)</h2>
           <p>Introduce la URL de WebSocket del gateway (ej: ws://IP:PUERTO/ws) y conecta. El visor inferior irá mostrando cada mensaje enviado y recibido.</p>
@@ -289,10 +309,10 @@ HTML_TEMPLATE = """<!doctype html>
         </section>
       </div>
 
-      <div class="column">
+      <div class="column hidden-screen" id="fiducialColumn">
         <section class="panel">
           <h2>Fiducial en cámara</h2>
-          <p>Filtra la cámara por un fiducial concreto y muestra la posición directa (camera/position) del tag.</p>
+          <p>Pantalla dedicada de fiduciales. La visualización se mantiene estable y solo se refresca cada 3 segundos para facilitar la lectura.</p>
           <div class="grid">
             <div>
               <label for="fiducialId">Fiducial ID</label>
@@ -323,6 +343,7 @@ HTML_TEMPLATE = """<!doctype html>
             <div class="pill"><span id="camStatusDot" class="dot"></span> <span id="camStatusLabel">Desconectado</span></div>
             <div class="pill">Último mensaje: <span id="camLastTs">—</span></div>
             <div class="pill">Total mensajes: <span id="camCount">0</span></div>
+            <div class="pill">Refresco visible: 3s</div>
           </div>
           <div class="chips" style="margin: 0 0 10px 0;">
             <div class="chip">Fuente activa: <span id="camSourceLabel">fiducial</span></div>
@@ -414,6 +435,11 @@ HTML_TEMPLATE = """<!doctype html>
     const speedInput = document.getElementById("speed");
     const customStepsInput = document.getElementById("customSteps");
     const targetGroup = document.getElementById("targetGroup");
+    const mainLayout = document.getElementById("mainLayout");
+    const motorColumn = document.getElementById("motorColumn");
+    const fiducialColumn = document.getElementById("fiducialColumn");
+    const controlScreenBtn = document.getElementById("controlScreenBtn");
+    const fiducialScreenBtn = document.getElementById("fiducialScreenBtn");
     // Cámaras
     const fidInput = document.getElementById("fiducialId");
     const camWsUrlInput = document.getElementById("camWsUrl");
@@ -469,9 +495,11 @@ HTML_TEMPLATE = """<!doctype html>
     let pauseUntil = 0;
     let pauseTimer = null;
     let latestPose = null;
+    let pendingPose = null;
     let latestCamTs = "—";
     let latestCamCount = 0;
     let lastStatsUpdate = 0;
+    const FIDUCIAL_REFRESH_MS = 3000;
     const CAM_STATS_WINDOW_MS = 5000;
     const camSamples = [];
 
@@ -531,6 +559,15 @@ HTML_TEMPLATE = """<!doctype html>
         rBtn.addEventListener("click", () => sendTurn("right", value));
         rightWrap.appendChild(rBtn);
       });
+    }
+
+    function setActiveScreen(screen) {
+      const showFiducials = screen === "fiduciales";
+      motorColumn.classList.toggle("hidden-screen", showFiducials);
+      fiducialColumn.classList.toggle("hidden-screen", !showFiducials);
+      mainLayout.classList.add("single-screen");
+      controlScreenBtn.classList.toggle("active-screen", !showFiducials);
+      fiducialScreenBtn.classList.toggle("active-screen", showFiducials);
     }
 
     function connectWs() {
@@ -666,7 +703,6 @@ HTML_TEMPLATE = """<!doctype html>
       latestCamTs = ts;
       camLogData.push({ ts, kind, payload });
       latestCamCount = camLogData.length;
-      refreshCamDisplay();
     }
 
     function addCamPoseLog(pose, rawPayload) {
@@ -682,7 +718,6 @@ HTML_TEMPLATE = """<!doctype html>
       latestCamTs = ts;
       camLogData.push({ ts, kind: "pose", payload: rawPayload });
       latestCamCount = camLogData.length;
-      refreshCamDisplay();
     }
 
     function formatNum(value) {
@@ -703,11 +738,16 @@ HTML_TEMPLATE = """<!doctype html>
       return Date.now() < pauseUntil;
     }
 
-    function refreshCamDisplay() {
-      if (isCamPaused()) return;
+    function refreshCamDisplay(force = false) {
+      if (isCamPaused() && !force) return;
+      if (pendingPose) {
+        latestPose = pendingPose;
+        pendingPose = null;
+      }
       camLastTs.textContent = latestCamTs;
       camCount.textContent = String(latestCamCount);
       if (latestPose) updateCamMetrics(latestPose);
+      updateStats(force);
     }
 
     function addCamSample(pose) {
@@ -741,7 +781,7 @@ HTML_TEMPLATE = """<!doctype html>
     function updateStats(force = false) {
       if (isCamPaused() && !force) return;
       const now = Date.now();
-      if (!force && now - lastStatsUpdate < CAM_STATS_WINDOW_MS) return;
+      if (!force && now - lastStatsUpdate < FIDUCIAL_REFRESH_MS) return;
       lastStatsUpdate = now;
       const cutoff = now - CAM_STATS_WINDOW_MS;
       const fid = Number(fidInput.value);
@@ -793,8 +833,7 @@ HTML_TEMPLATE = """<!doctype html>
         pauseUntil = 0;
         pauseCamBtn.textContent = "Pausar 5s";
         pauseCamBtn.disabled = false;
-        refreshCamDisplay();
-        updateStats(true);
+        refreshCamDisplay(true);
       }, 5000);
     }
 
@@ -872,10 +911,9 @@ HTML_TEMPLATE = """<!doctype html>
         const fid = Number(fidInput.value);
         const pose = extractPose(content, fid);
         if (pose) {
-          latestPose = pose;
+          pendingPose = pose;
           addCamSample(pose);
           addCamPoseLog(pose, content);
-          updateStats();
         }
       };
     }
@@ -891,6 +929,8 @@ HTML_TEMPLATE = """<!doctype html>
       latestCamCount = 0;
       latestCamTs = "—";
       latestPose = null;
+      pendingPose = null;
+      lastStatsUpdate = 0;
       camSamples.length = 0;
       camCount.textContent = "0";
       camLastTs.textContent = "—";
@@ -936,6 +976,8 @@ HTML_TEMPLATE = """<!doctype html>
     });
     pauseCamBtn.addEventListener("click", pauseCamDisplay);
     document.getElementById("clearCamLog").addEventListener("click", resetCamLog);
+    controlScreenBtn.addEventListener("click", () => setActiveScreen("control"));
+    fiducialScreenBtn.addEventListener("click", () => setActiveScreen("fiduciales"));
     fidInput.addEventListener("change", () => {
       updateCamWsUrl();
       updateSourceUI();
@@ -951,9 +993,11 @@ HTML_TEMPLATE = """<!doctype html>
     setCamStatus("Desconectado", false);
     updateCamWsUrl();
     updateSourceUI();
+    setActiveScreen(new URLSearchParams(window.location.search).get("screen") === "fiduciales" ? "fiduciales" : "control");
+    refreshCamDisplay(true);
     connectWs();
     connectCamWs();
-    setInterval(updateStats, CAM_STATS_WINDOW_MS);
+    setInterval(() => refreshCamDisplay(), FIDUCIAL_REFRESH_MS);
   </script>
 </body>
 </html>
