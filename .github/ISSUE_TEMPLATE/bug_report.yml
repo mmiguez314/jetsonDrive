@@ -1,0 +1,55 @@
+name: Bug report
+description: Reportar un error o comportamiento inesperado
+title: "[BUG] "
+labels:
+  - bug
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar este problema. Completa los datos para poder reproducirlo rapido.
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripcion del bug
+      description: Que pasa y que esperabas que pase.
+      placeholder: Al abrir la UI en /, el websocket no conecta...
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Ejecutar `python3 driveAgarFiducial.py`
+        2. Abrir `http://localhost:8091/`
+        3. Presionar "Connect"
+    validations:
+      required: true
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Entorno
+      description: Versiones y sistema operativo
+      placeholder: Ubuntu 22.04, Python 3.11, Jetson Xavier
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs y evidencia
+      description: Pega logs, stacktrace o capturas relevantes.
+      render: shell
+  - type: dropdown
+    id: severidad
+    attributes:
+      label: Severidad
+      options:
+        - critica
+        - alta
+        - media
+        - baja
+    validations:
+      required: true
+

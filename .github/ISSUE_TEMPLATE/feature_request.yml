@@ -1,0 +1,53 @@
+name: Feature request
+description: Proponer una nueva funcionalidad
+title: "[FEATURE] "
+labels:
+  - feature
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe la funcionalidad que necesitas y como aporta valor.
+  - type: input
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: Que problema de usuario resuelve.
+      placeholder: Poder seleccionar dinamicamente el tag de camara desde la UI
+    validations:
+      required: true
+  - type: textarea
+    id: solucion
+    attributes:
+      label: Solucion propuesta
+      description: Describe el comportamiento esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: alcance
+    attributes:
+      label: Alcance tecnico
+      description: Que partes del sistema impacta.
+      placeholder: Frontend panel, WebSocket handler, validaciones del backend
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptacion
+      placeholder: |
+        - [ ] Se puede cambiar el tag sin reiniciar servidor
+        - [ ] Persistencia del valor por sesion
+        - [ ] Mensajes de error claros
+    validations:
+      required: true
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad
+      options:
+        - alta
+        - media
+        - baja
+    validations:
+      required: true
+
